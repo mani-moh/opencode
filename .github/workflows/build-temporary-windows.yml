@@ -15,10 +15,43 @@ permissions:
   contents: read
 
 jobs:
-  build-windows:
-    uses: ./.github/workflows/_build-desktop.yml
-    with:
-      os: windows
-      sha: ${{ github.event.inputs.source_branch || 'embed-fix-temp' }}
-      version: 0.0.0-dev-${{ github.run_number }}
-      channel: dev
+  build-windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 120
+    env:
+      OPENCODE_RUNE_VERSION: 0.0.0-dev-${{ github.run_number }}
+      OPENCODE_RUNE_BUILD_CHANNEL: dev
+      CARGO_INCREMENTAL: "0"
+    steps:
+      - name: Check out temporary patched source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.source_branch || 'embed-fix-temp' }}
+          fetch-depth: 1
+
+      - name: Install Rust toolchain
+        working-directory: packages/desktop
+        shell: pwsh
+        run: rustup toolchain install
+
+      - name: Build portable Windows Desktop
+        working-directory: packages/desktop
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'opencode-embed-fix'
+          apps/installer/scripts/package.ps1 `
+            -Out $out `
+            -Arch x64 `
+            -Profile release-thin `
+            -NoPgo `
+            -StageOnly
+          Compress-Archive -Path (Join-Path $out 'stage\*') `
+            -DestinationPath (Join-Path $env:RUNNER_TEMP 'OpenCode-embed-fix-windows-x64.zip') `
+            -CompressionLevel Fastest
+
+      - name: Upload portable Desktop artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: opencode-embed-fix-windows-x64
+          path: ${{ runner.temp }}/OpenCode-embed-fix-windows-x64.zip
+          retention-days: 30

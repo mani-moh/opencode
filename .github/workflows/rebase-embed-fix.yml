@@ -1,0 +1,35 @@
+name: Keep temporary embed fix current
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: temporary-embed-fix-rebase
+  cancel-in-progress: false
+
+jobs:
+  rebase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the temporary patch branch
+        uses: actions/checkout@v4
+        with:
+          ref: embed-fix-temp
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Rebase the temporary patch onto upstream dev
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/anomalyco/opencode.git
+          git fetch --prune upstream dev
+          git rebase upstream/dev
+          git push --force-with-lease origin HEAD:embed-fix-temp

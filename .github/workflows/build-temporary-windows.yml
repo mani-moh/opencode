@@ -1,0 +1,24 @@
+name: Build temporary patched Windows Desktop
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Branch containing the rebased temporary embed fix
+        required: true
+        default: embed-fix-temp
+        type: string
+  schedule:
+    - cron: "47 */6 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    uses: ./.github/workflows/_build-desktop.yml
+    with:
+      os: windows
+      sha: ${{ github.event.inputs.source_branch || 'embed-fix-temp' }}
+      version: 0.0.0-dev-${{ github.run_number }}
+      channel: dev

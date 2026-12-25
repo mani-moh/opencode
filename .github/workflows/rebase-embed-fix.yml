@@ -31,5 +31,32 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git remote add upstream https://github.com/anomalyco/opencode.git
           git fetch --prune upstream dev
-          git rebase upstream/dev
+          git fetch origin embed-fix-temp
+          # GITHUB_TOKEN cannot push workflow-file changes, and upstream
+          # edits workflows regularly. Keep this branch's workflow files
+          # exactly as they are on origin; only app code tracks upstream.
+          # The build workflow lives on dev, not on this branch.
+          if ! git rebase upstream/dev; then
+            # Resolve workflow-only conflicts by keeping the branch version;
+            # any other conflict is real and fails the run.
+            while [ -d .git/rebase-merge ] || [ -d .git/rebase-apply ]; do
+              conflicts="$(git diff --name-only --diff-filter=U)"
+              non_workflow="$(printf '%s\n' "$conflicts" | grep -v '^\.github/workflows/' || true)"
+              if [ -n "$non_workflow" ]; then
+                echo "Non-workflow rebase conflicts:" >&2
+                printf '%s\n' "$non_workflow" >&2
+                git rebase --abort
+                exit 1
+              fi
+              git checkout origin/embed-fix-temp -- .github/workflows
+              git add .github/workflows
+              GIT_EDITOR=true git rebase --continue || true
+            done
+          fi
+          # Ensure the pushed tree's workflow files match origin exactly,
+          # so the push contains no workflow changes for the token to reject.
+          git checkout origin/embed-fix-temp -- .github/workflows
+          if ! git diff --cached --quiet; then
+            git commit --amend --no-edit
+          fi
           git push --force-with-lease origin HEAD:embed-fix-temp
